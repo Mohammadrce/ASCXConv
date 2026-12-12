@@ -1,0 +1,23 @@
+name: Bug report
+description: Report a problem you can reproduce
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction
+      description: Include the command or menu steps and a public sample if needed.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Paste ascx doctor output and name your terminal and shell.
+    validations:
+      required: true

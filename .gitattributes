@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.ansi binary
+*.png binary
+*.ico binary
+*.exe binary
+examples/classic.txt -whitespace
+docs/licenses/*.txt -text

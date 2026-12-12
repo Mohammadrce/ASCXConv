@@ -1,0 +1,82 @@
+name: Test and build
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+        python: ['3.11', '3.12', '3.13', '3.14']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e ".[dev,ui]"
+      - run: python -m pip install -e ".[terminal-test]"
+        if: runner.os == 'Windows'
+      - run: ./scripts/build-viewer.ps1
+        if: runner.os == 'Windows'
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: python -m pytest
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - run: python -m pip install ".[release]"
+      - run: python -m build
+      - run: python -m twine check --strict dist/*.whl dist/*.tar.gz
+      - run: python -m pip install --force-reinstall --no-deps dist/*.whl
+      - run: ascx --version
+      - run: ascx convert examples/fire.png --width 64 -o wheel-smoke.png
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python-distributions
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+
+  bundle:
+    needs: [test, package]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - run: python -m pip install ".[bundle]"
+      - run: ./scripts/build-viewer.ps1
+        if: runner.os == 'Windows'
+      - run: python -m PyInstaller --clean --noconfirm ascx.spec
+      - run: ./dist/ascx${{ runner.os == 'Windows' && '.exe' || '' }} --version
+      - run: ./dist/ascx${{ runner.os == 'Windows' && '.exe' || '' }} text ASCX --font slant
+      - run: ./dist/ascx${{ runner.os == 'Windows' && '.exe' || '' }} convert examples/fire.png --width 64 -o smoke.png
+      - run: python -c "from hashlib import sha256; from pathlib import Path; output = Path('dist'); (output / 'SHA256SUMS').write_text(''.join(f'{sha256(p.read_bytes()).hexdigest()}  {p.name}\n' for p in sorted(output.glob('ascx*'))), encoding='ascii')"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ascx-${{ matrix.os }}-${{ runner.arch }}
+          path: |
+            dist/ascx*
+            dist/SHA256SUMS
+          if-no-files-found: error
