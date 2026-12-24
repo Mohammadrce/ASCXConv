@@ -102,3 +102,48 @@ def test_border_runs_match_four_way_connectivity(w, h):
             pending.extend(((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)))
     result = remove_border(Image.fromarray(pixels), 0, color=(255, 255, 255))
     np.testing.assert_array_equal(np.asarray(result)[:, :, 3], expected)
+
+
+def test_degenerate_and_invalid_dimensions_rejected():
+    for bad in ((0, 10), (10, 0), (-5, 10)):
+        with pytest.raises(ValueError):
+            dimensions(bad, 10)
+    with pytest.raises(ValueError):
+        dimensions((10, 10), width=10, cell_aspect=float("inf"))
+    with pytest.raises(ValueError):
+        dimensions((10, 10), width=10, cell_aspect=float("nan"))
+
+
+def test_mid_gray_ink_uses_contrast():
+    from ascxconv.export import ink_for
+
+    assert ink_for((0, 0, 0)) == (255, 255, 255)
+    assert ink_for((255, 255, 255)) == (0, 0, 0)
+    assert ink_for((0x80, 0x80, 0x80)) == (0, 0, 0)
+    assert ink_for((0x40, 0x40, 0x40)) == (255, 255, 255)
+
+
+@pytest.mark.parametrize(
+    "bg_hex",
+    ["#000000", "#FFFFFF", "#808080", "#404040", "#C0C0C0", "#336699"],
+)
+def test_matching_background_is_blank_in_classic_and_fidelity_mono(bg_hex):
+    from ascxconv.colors import background
+    from ascxconv.render import fidelity
+
+    bg = background(bg_hex)
+    img = Image.new("RGBA", (8, 8), (*bg, 255))
+    c_out = render(img, (4, 2), bg)
+    f_out = fidelity.render(img, (4, 2), bg, monochrome=True)
+    assert "".join(c.char for row in c_out for c in row) == " " * 8
+    assert "".join(c.char for row in f_out for c in row) == " " * 8
+
+
+def test_classic_custom_bg_source_color_preserves_chromatic_contrast():
+    bg = (0x80, 0x80, 0x80)
+    red = Image.new("RGBA", (4, 4), (255, 0, 0, 255))
+    out = render(red, (2, 1), bg, source_color=True)
+    assert all(cell.char != " " and cell.fg == (255, 0, 0) for cell in out[0])
+    gray = Image.new("RGBA", (4, 4), (*bg, 255))
+    out_gray = render(gray, (2, 1), bg, source_color=True)
+    assert all(cell.char == " " for cell in out_gray[0])

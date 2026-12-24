@@ -26,7 +26,7 @@ classifiers = [
 dependencies = ["Pillow>=13,<14", "numpy>=2,<3", "platformdirs>=4,<5", "pyfiglet>=1.0.4,<2"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.11", "build>=1.2"]
+dev = ["pytest>=8", "ruff>=0.11", "build>=1.2", "hypothesis>=6.100,<7"]
 bundle = ["pyinstaller>=6.16,<7"]
 ui = ["rich>=13,<16"]
 terminal-test = ["pywinpty>=3.0; platform_system == 'Windows'"]

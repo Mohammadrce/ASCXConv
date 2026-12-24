@@ -58,13 +58,14 @@ def artwork(kind):
         return
     settings = ["--background", bg]
     layout = "card"
+    needs_render = True
     while True:
-        args = arguments(
-            [kind, "--quality", "balanced", *settings, "--layout", layout, "--", source]
-        )
+        args = arguments([kind, *settings, "--layout", layout, "--", source])
         if args is None:
             return
-        convert(args)
+        if needs_render:
+            convert(args)
+            needs_render = False
         action = (
             input(
                 "[s] Export  [t] Startup  [a] Adjust  [v] Toggle card/full  [Enter] Back: "
@@ -73,38 +74,59 @@ def artwork(kind):
             .lower()
         )
         if action == "s":
-            path = input("Output path (.txt, .ansi, .html, .png): ").strip().strip('"')
+            path = (
+                input("Output path (.txt, .ansi, .html, .png, .svg): ")
+                .strip()
+                .strip('"')
+            )
             if path:
-                export = arguments(
-                    [
-                        kind,
-                        "--quality",
-                        "balanced",
-                        *settings,
-                        "--layout",
-                        layout,
-                        "--output",
-                        path,
-                        "--",
-                        source,
-                    ]
-                )
-                if export:
-                    convert(export)
-                    print(f"Saved {path!a}")
+                try:
+                    export = arguments(
+                        [
+                            kind,
+                            *settings,
+                            "--layout",
+                            layout,
+                            "--output",
+                            path,
+                            "--",
+                            source,
+                        ]
+                    )
+                    if export:
+                        convert(export)
+                        print(f"Saved {path!a}")
+                except (OSError, ValueError) as exc:
+                    print(f"ascx: {str(exc)!r}", file=sys.stderr)
         elif action == "a":
             options = input(
                 "Rendering options (e.g. --width 50 --quality high --matte keep): "
             ).strip()
             try:
                 tokens, selected_layout = adjustment(kind, options)
-            except ValueError as exc:
+                candidate_settings = ["--background", bg, *tokens]
+                candidate_layout = selected_layout or layout
+                candidate_args = arguments(
+                    [
+                        kind,
+                        *candidate_settings,
+                        "--layout",
+                        candidate_layout,
+                        "--",
+                        source,
+                    ]
+                )
+                if candidate_args is None:
+                    continue
+                convert(candidate_args)
+            except (OSError, ValueError) as exc:
                 print(f"ascx: {str(exc)!r}", file=sys.stderr)
                 continue
-            settings = ["--background", bg, *tokens]
-            layout = selected_layout or layout
+            settings = candidate_settings
+            layout = candidate_layout
         elif action == "v":
             layout = "art" if args.layout == "card" else "card"
+            needs_render = True
         elif action == "t":
             default = "cmd" if os.name == "nt" else "bash"
             shell = (
@@ -113,14 +135,18 @@ def artwork(kind):
                 ).strip()
                 or default
             )
-            command = ["--shell", shell, *settings]
+            command = ["--shell", shell, *settings, "--layout", layout]
             if kind == "logo":
                 command.append("--logo")
             command += [f"--text={source}"] if kind == "text" else ["--", source]
-            applied = startup(
-                ["startup", "install", *command],
-                preview_command=["startup", "preview", *command],
-            )
+            try:
+                applied = startup(
+                    ["startup", "install", *command],
+                    preview_command=["startup", "preview", *command],
+                )
+            except (OSError, ValueError) as exc:
+                print(f"ascx: {str(exc)!r}", file=sys.stderr)
+                continue
             if applied:
                 return
         else:

@@ -9,6 +9,14 @@ ruff format --check .
 python -m pytest
 ```
 
+تست‌های مبتنی بر ویژگی با Hypothesis توی گروه `dev` اجرا می‌شن. برای اجرای عمیق‌تر و فازیگ محدود و قابل‌تکرار:
+
+```sh
+HYPOTHESIS_PROFILE=deep python -m pytest tests/test_properties.py
+python scripts/fuzz_harness.py --seed 2026 --cases 200 --target all
+python benchmarks/measure.py --suite full --repeats 7 --cold
+```
+
 برای تست CMD و PowerShell روی ویندوز، `.[terminal-test]` رو هم نصب کن. تست Startup با پروفایل موقت و پوشهٔ کش جدا اجرا می‌شه. اگه خروجی درست نمایش داده نشد، دستور، سیستم‌عامل، اسم ترمینال و خروجی `ascx doctor` رو کنار هم بفرست. برای بازتولید باگ از یه تصویر قابل‌اشتراک استفاده کن.
 
 ## ساخت نسخهٔ انتشار

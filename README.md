@@ -4,7 +4,7 @@
 
 *Every pixel deserves a character.*
 
-با ASCXConv می‌تونی عکس، لوگو یا متن رو به کاراکترهای ترمینال تبدیل کنی و خروجی TXT، ANSI، HTML یا PNG بگیری. برنامه آفلاین کار می‌کنه.
+با ASCXConv می‌تونی عکس، لوگو یا متن رو به کاراکترهای ترمینال تبدیل کنی و خروجی TXT، ANSI، HTML، PNG یا SVG بگیری. برنامه آفلاین کار می‌کنه.
 
 [English README](docs/README.en.md)
 
@@ -29,7 +29,9 @@ ascx
 ```sh
 ascx convert examples/fire.png --mode classic --width 80
 ascx convert examples/fire.png --quality high -o art.png
+ascx convert examples/fire.png --quality high -o art.svg
 ascx logo examples/fire.png --width 60 -o logo.ansi
+ascx batch ./images --output-dir ./exports --format png --width 120 --jobs 2
 ascx show logo.ansi
 ascx text "HELLO" --font slant
 ```
@@ -66,6 +68,7 @@ ascx startup install examples/fire.png --shell cmd --apply
 
 ## راهنما و لینک‌ها
 
-- فرمت‌های تصویر: JPEG، PNG، WebP، BMP، TIFF و فریم اول GIF. سقف ورودی ۲۴ مگاپیکسل و سقف خروجی ۱۰۰ هزار سلوله.
+- فرمت‌های تصویر: JPEG، PNG، WebP، BMP، TIFF و فریم اول GIF. سقف ورودی ۲۴ مگاپیکسل و سقف خروجی (شامل قاب کارت) ۱۰۰ هزار سلول و حداکثر ۲۰۰۰ سلول در هر ضلع است.
+- خروجی‌های `startup` پیش از نمایش در هر پوسته با سقف ۲۵۶ کیلوبایت و اعتبارسنجی SGR/UTF-8 بررسی می‌شن و تغییرات نصب/حذف با بازگشت تراکنشی انجام می‌شن.
 - برای متن فارسی، `--font-file` رو با یه فونت سازگار و Pillow دارای libraqm استفاده کن. [نمونهٔ متن فارسی](docs/quick-start.fa.md#متن-فارسی)
 - [تست و ساخت](CONTRIBUTING.md) · [بنچمارک](docs/benchmarks.md) · [مجوز MIT](LICENSE) · [منابع و مجوز وابستگی‌ها](docs/references.md)

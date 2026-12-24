@@ -24,3 +24,12 @@ def srgb(values):
 
 LINEAR = linear(np.arange(256, dtype=np.float32) / 255)
 LUMA = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+
+
+def is_light(bg):
+    luma = float(LINEAR[list(bg)] @ LUMA)
+    return (luma + 0.05) ** 2 >= 0.0525
+
+
+def ink_for(bg):
+    return (0, 0, 0) if is_light(bg) else (255, 255, 255)

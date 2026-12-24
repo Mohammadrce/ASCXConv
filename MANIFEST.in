@@ -4,7 +4,7 @@ include benchmarks/measure.py benchmarks/startup.py
 include examples/fire.png
 include examples/classic.png examples/fidelity-balanced.png examples/fidelity-high.png
 include examples/fidelity-high.ansi examples/startup-card.png
-include scripts/build-viewer.ps1 scripts/build_icon.py
+include scripts/build-viewer.ps1 scripts/build_icon.py scripts/fuzz_harness.py
 include docs/licenses/FIGlet.txt
 include docs/licenses/CPython.txt
 include docs/benchmarks.md docs/quick-start.fa.md docs/references.md docs/wordmark.svg

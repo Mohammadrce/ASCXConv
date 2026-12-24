@@ -4,7 +4,7 @@
 
 *Every pixel deserves a character.*
 
-ASCXConv turns photos, logos, and text into terminal art. It runs offline and exports TXT, ANSI, HTML, and PNG.
+ASCXConv turns photos, logos, and text into terminal art. It runs offline and exports TXT, ANSI, HTML, PNG, and standalone vector SVG.
 
 ## Get started
 
@@ -15,12 +15,14 @@ python -m pip install .
 ascx
 ascx convert examples/fire.png --mode classic --width 80
 ascx convert examples/fire.png --quality high -o art.png
+ascx convert examples/fire.png --quality high -o art.svg
 ascx logo logo.png --width 60 -o logo.ansi
+ascx batch ./images --output-dir ./exports --format svg --recursive --jobs 2
 ascx show logo.ansi
 ascx text "HELLO" --font slant
 ```
 
-Classic uses an ASCII brightness ramp. Fidelity draws in color using half-blocks (Fast), quadrants (Balanced), or block and Braille masks (High). Use `--color 256`, `--color 16`, or `--color none` for other palettes. [Source image](../examples/fire.png) · [Balanced output](../examples/fidelity-balanced.png)
+Classic uses an ASCII brightness ramp. Fidelity draws in color using half-blocks (Fast), quadrants (Balanced), or block and Braille masks (High). `logo` and `startup --logo` default to High quality unless overridden. Use `--color 256`, `--color 16`, or `--color none` for other palettes. [Source image](../examples/fire.png) · [Balanced output](../examples/fidelity-balanced.png)
 
 ## Show artwork when CMD opens
 

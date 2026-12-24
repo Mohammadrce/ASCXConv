@@ -6,7 +6,10 @@
 python -m pip install .
 ascx convert examples/fire.png --mode classic --width 80 -o art.txt
 ascx convert examples/fire.png --quality high -o art.png
+ascx convert examples/fire.png --quality high -o art.svg
 ascx logo examples/fire.png --width 60 -o logo.ansi
+ascx batch ./images --output-dir ./exports --format png --width 120 --jobs 2
+ascx batch ./images --output-dir ./exports --format html --dry-run
 ascx show logo.ansi
 ascx text "OLDRCE" --font slant
 ascx doctor

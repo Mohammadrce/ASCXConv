@@ -1,8 +1,20 @@
 import json
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
 KEY = r"Software\Microsoft\Command Processor"
+
+
+@dataclass(frozen=True)
+class AutoRunPlan:
+    script: Path
+    current: tuple[str, int] | None
+    intended: tuple[str, int] | None
+
+
+class AutoRunConflictError(OSError):
+    pass
 
 
 def locations(cache):
@@ -72,7 +84,7 @@ def owns_autorun(script):
         return False
 
 
-def autorun(script, *, install, apply):
+def plan_autorun(script, *, install):
     import winreg
 
     desired = f'call "{script}"'
@@ -86,18 +98,65 @@ def autorun(script, *, install, apply):
         raise ValueError(
             "Existing per-user CMD AutoRun is owned by another tool or user"
         )
-    print(
-        f"HKCU\\{KEY}\\AutoRun: {current[0] if current else None!a} -> {desired if install else None!a}"
-    )
-    if not apply or current == (requested if install else None):
-        return
+    return AutoRunPlan(script, current, requested if install else None)
+
+
+def apply_autorun(plan):
+    import winreg
+
+    if plan.current == plan.intended:
+        return False
+    install = plan.intended is not None
     open_key = winreg.CreateKeyEx if install else winreg.OpenKey
     with open_key(
         winreg.HKEY_CURRENT_USER, KEY, 0, winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE
     ) as key:
-        if _read_autorun(key) != current:
+        if _read_autorun(key) != plan.current:
             raise ValueError("CMD AutoRun changed after planning. Try again.")
         if install:
-            winreg.SetValueEx(key, "AutoRun", 0, winreg.REG_SZ, desired)
+            winreg.SetValueEx(key, "AutoRun", 0, plan.intended[1], plan.intended[0])
         else:
             winreg.DeleteValue(key, "AutoRun")
+    return True
+
+
+def restore_autorun(plan):
+    import winreg
+
+    if plan.current == plan.intended:
+        return
+    restore_value = plan.current is not None
+    open_key = winreg.CreateKeyEx if restore_value else winreg.OpenKey
+    try:
+        with open_key(
+            winreg.HKEY_CURRENT_USER,
+            KEY,
+            0,
+            winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE,
+        ) as key:
+            actual = _read_autorun(key)
+            if actual != plan.intended:
+                raise AutoRunConflictError(
+                    f"HKCU\\{KEY}\\AutoRun was modified externally during rollback; left untouched"
+                )
+            if restore_value:
+                winreg.SetValueEx(key, "AutoRun", 0, plan.current[1], plan.current[0])
+            else:
+                winreg.DeleteValue(key, "AutoRun")
+    except FileNotFoundError as exc:
+        if plan.intended is not None:
+            raise AutoRunConflictError(
+                f"HKCU\\{KEY}\\AutoRun was removed externally during rollback; left untouched"
+            ) from exc
+
+
+def autorun(script, *, install, apply):
+    plan = plan_autorun(script, install=install)
+    desired = plan.intended[0] if plan.intended is not None else None
+    print(
+        f"HKCU\\{KEY}\\AutoRun: {plan.current[0] if plan.current else None!a} -> {desired!a}"
+    )
+    if not apply:
+        return plan
+    apply_autorun(plan)
+    return plan

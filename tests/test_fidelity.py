@@ -97,3 +97,115 @@ def test_imported_extended_colors_can_be_downgraded():
     styled = "\x1b[1;38;2;255;0;0;48;5;21mX\x1b[0m"
     assert limit_colors(styled, "16") == "\x1b[1;91;104mX\x1b[0m"
     assert limit_colors(styled, "256") == "\x1b[1;38;5;196;48;5;21mX\x1b[0m"
+
+
+def _oracle_high_cell(cell_pixels):
+    import numpy as np
+
+    from ascxconv.colors import LINEAR, LUMA, srgb
+    from ascxconv.render.fidelity import _basis
+
+    chars, masks, _, _ = _basis("high")
+    vals = LINEAR[cell_pixels].astype(np.float64)  # (32, 3)
+    luma = LUMA.astype(np.float64)
+    best_score = float("inf")
+    best_idx = 0
+    best_fg = np.zeros(3)
+    best_bg = np.zeros(3)
+    for idx, mask in enumerate(masks):
+        m = mask.astype(np.float64)  # (32,)
+        m_inv = 1.0 - m
+        a11 = float((m * m).sum())
+        a22 = float((m_inv * m_inv).sum())
+        a12 = float((m * m_inv).sum())
+        fg_c = np.empty(3)
+        bg_c = np.empty(3)
+        err_c = np.empty(3)
+        for ch in range(3):
+            y = vals[:, ch]
+            b1 = float((m * y).sum())
+            b2 = float((m_inv * y).sum())
+            cands = []
+            det = a11 * a22 - a12 * a12
+            if det > 1e-12:
+                f0 = (a22 * b1 - a12 * b2) / det
+                g0 = (a11 * b2 - a12 * b1) / det
+                cands.append(
+                    (float(np.clip(f0, 0.0, 1.0)), float(np.clip(g0, 0.0, 1.0)))
+                )
+            else:
+                mean_y = float(y.mean())
+                cands.append((mean_y, mean_y))
+            for edge in (0.0, 1.0):
+                if a11 > 1e-12:
+                    cands.append(
+                        (float(np.clip((b1 - edge * a12) / a11, 0.0, 1.0)), edge)
+                    )
+                if a22 > 1e-12:
+                    cands.append(
+                        (edge, float(np.clip((b2 - edge * a12) / a22, 0.0, 1.0)))
+                    )
+            best_ch_err = float("inf")
+            best_pair = (0.0, 0.0)
+            for f_v, g_v in cands:
+                diff = g_v + m * (f_v - g_v) - y
+                e = float((diff * diff).sum())
+                if e < best_ch_err:
+                    best_ch_err = e
+                    best_pair = (f_v, g_v)
+            fg_c[ch], bg_c[ch], err_c[ch] = best_pair[0], best_pair[1], best_ch_err
+        total = round(float(err_c @ luma), 7)
+        if total < best_score:
+            best_score = total
+            best_idx = idx
+            best_fg, best_bg = fg_c, bg_c
+    return (
+        chars[best_idx],
+        tuple(int(v) for v in np.rint(srgb(best_fg) * 255)),
+        tuple(int(v) for v in np.rint(srgb(best_bg) * 255)),
+        best_score,
+    )
+
+
+def test_high_matches_independent_constrained_least_squares_oracle():
+    import numpy as np
+
+    from ascxconv.colors import LINEAR, LUMA
+
+    rng = np.random.default_rng(2026)
+    blocks = [
+        np.full((8, 4, 3), 0, dtype=np.uint8),
+        np.full((8, 4, 3), 255, dtype=np.uint8),
+        np.full((8, 4, 3), [12, 128, 240], dtype=np.uint8),
+    ]
+    edge = np.zeros((8, 4, 3), dtype=np.uint8)
+    edge[:4, :2] = (255, 20, 10)
+    edge[4:, 2:] = (10, 240, 255)
+    blocks.append(edge)
+    for _ in range(8):
+        blocks.append(rng.integers(0, 256, size=(8, 4, 3), dtype=np.uint8))
+
+    strip = np.concatenate(blocks, axis=1)
+    rgba = np.concatenate(
+        [strip, np.full((8, strip.shape[1], 1), 255, dtype=np.uint8)], axis=2
+    )
+    drawing = render(
+        Image.fromarray(rgba, mode="RGBA"), (len(blocks), 1), (0, 0, 0), quality="high"
+    )
+    luma = LUMA.astype(np.float64)
+    for idx, block in enumerate(blocks):
+        cell = drawing[0][idx]
+        _, _, _, oracle_err = _oracle_high_cell(block.reshape(32, 3))
+        bg_lin = LINEAR[list(cell.bg or (0, 0, 0))].astype(np.float64)
+        fg_lin = LINEAR[list(cell.fg or (255, 255, 255))].astype(np.float64)
+        m = mask_for(cell.char).reshape(32, 1).astype(np.float64)
+        recon = bg_lin + m * (fg_lin - bg_lin)
+        actual_err = float(
+            (
+                ((recon - LINEAR[block.reshape(32, 3)].astype(np.float64)) ** 2).sum(
+                    axis=0
+                )
+            )
+            @ luma
+        )
+        assert actual_err <= oracle_err + 0.005, (idx, actual_err, oracle_err)

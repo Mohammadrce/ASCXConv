@@ -213,3 +213,46 @@ def test_posix_cached_startup(tmp_path, shell, no_color):
         check=True,
     )
     assert not quiet.stdout
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX pseudoterminal")
+@pytest.mark.parametrize("shell", ["bash", "zsh", "fish"])
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b"\x1b]52;c;QUJD\x07CORRUPT-SENTINEL\n",
+        b"\x1b[2JCORRUPT-SENTINEL\n",
+        b"\x1b[38;5;300mCORRUPT-SENTINEL\n",
+        b"CORRUPT-SENTINEL\x00X\n",
+        b"CORRUPT-SENTINEL\xff\xfe\n",
+        "CORRUPT-SENTINEL\u202e\n".encode(),
+        b"CORRUPT-SENTINEL\n" + b"A" * 262_144,
+    ],
+)
+def test_posix_corrupted_cache_falls_back_and_blocks_controls(tmp_path, shell, payload):
+    executable = shutil.which(shell)
+    if not executable:
+        pytest.skip(f"{shell} unavailable")
+    cache = tmp_path / "cache with spaces"
+    cache.mkdir()
+    (cache / "large.ansi").write_bytes(payload)
+    (cache / "large.ansi256").write_bytes(payload)
+    (cache / "large.txt").write_bytes(b"SAFE-POSIX-FALLBACK\n")
+    (tmp_path / "startup").write_text(unix.hook(shell, cache), encoding="utf-8")
+    keys = "source ./startup\nprintf 'TERMINAL-DONE\\n'\nexit\n"
+    utf8 = "en_US.UTF-8" if sys.platform == "darwin" else "C.UTF-8"
+    env = environment(LC_ALL=utf8, COLORTERM="truecolor")
+    env.update(XDG_CONFIG_HOME=str(tmp_path), XDG_DATA_HOME=str(tmp_path))
+    argv = [executable, "-i"]
+    if shell == "bash":
+        argv = [executable, "--noprofile", "--rcfile", str(tmp_path / "startup"), "-i"]
+    elif shell == "zsh":
+        env["ZDOTDIR"] = str(tmp_path)
+        shutil.copyfile(tmp_path / "startup", tmp_path / ".zshrc")
+    else:
+        (tmp_path / "fish").mkdir()
+        shutil.copyfile(tmp_path / "startup", tmp_path / "fish" / "config.fish")
+    result = capture_posix(argv, tmp_path, keys, env, (24, 80))
+    assert END in result
+    assert "CORRUPT-SENTINEL" not in result
+    assert "SAFE-POSIX-FALLBACK" in result

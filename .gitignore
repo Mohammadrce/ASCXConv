@@ -7,6 +7,7 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
+.hypothesis/
 .ruff_cache/
 .mypy_cache/
 .pyright/
@@ -52,6 +53,7 @@ Desktop.ini
 *.[tT][iI][fF][fF]
 *.[aA][nN][sS][iI]
 *.[hH][tT][mM][lL]
+*.[sS][vV][gG]
 *.ico
 *.otf
 *.ttf
@@ -76,6 +78,8 @@ Desktop.ini
 !/examples/startup-card.png
 !/docs/icon.png
 !/docs/icon.ico
+!/docs/icon.svg
+!/docs/wordmark.svg
 
 # Generated programs. The Windows viewer ships with the Python package.
 *.exe

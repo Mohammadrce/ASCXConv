@@ -1,6 +1,6 @@
 import numpy as np
 
-from ..colors import LINEAR, LUMA, srgb
+from ..colors import LINEAR, LUMA, ink_for, is_light, srgb
 from ..image import sample
 from . import Cell
 
@@ -26,9 +26,27 @@ def render(
     if not 2 <= len(ramp) <= 256 or any(not 32 <= ord(ch) <= 126 for ch in ramp):
         raise ValueError("Ramp must contain 2 to 256 printable ASCII characters")
     rgba, alpha = sample(image, size, bg)
-    values = srgb(LINEAR[rgba] @ LUMA)
-    if bool(LINEAR[list(bg)] @ LUMA >= 0.5) != invert:
-        values = 1 - values
+    if bg in ((0, 0, 0), (255, 255, 255)):
+        values = srgb(LINEAR[rgba] @ LUMA)
+        if is_light(bg) != invert:
+            values = 1 - values
+    elif source_color and foreground is None:
+        base = LINEAR[list(bg)]
+        diff = LINEAR[rgba] - base
+        max_sq = float((np.maximum(base, 1.0 - base) ** 2) @ LUMA)
+        values = srgb(np.sqrt(np.clip((diff**2 @ LUMA) / max(max_sq, 1e-12), 0.0, 1.0)))
+        if invert:
+            values = 1 - values
+    else:
+        values = srgb(LINEAR[rgba] @ LUMA)
+        base_v = float(srgb(LINEAR[list(bg)] @ LUMA))
+        ink_rgb = foreground if foreground is not None else ink_for(bg)
+        ink_v = float(srgb(LINEAR[list(ink_rgb)] @ LUMA))
+        if abs(ink_v - base_v) < 1e-6:
+            ink_v = float(srgb(LINEAR[list(ink_for(bg))] @ LUMA))
+        values = np.clip((values - base_v) / (ink_v - base_v), 0.0, 1.0)
+        if invert:
+            values = 1 - values
     levels = len(ramp) - 1
     values *= levels
     if dither == "ordered":

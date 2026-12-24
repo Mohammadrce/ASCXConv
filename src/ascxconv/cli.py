@@ -15,7 +15,12 @@ def render_options(parser, *, text=False):
         help="Columns (80 by default for redirected output and files)",
     )
     parser.add_argument("--height", type=int, help="Maximum rows")
-    parser.add_argument("--fit", choices=["contain"], default="contain")
+    parser.add_argument(
+        "--fit",
+        choices=["contain"],
+        default="contain",
+        help="Resize fit mode (contain)",
+    )
     parser.add_argument(
         "--cell-aspect",
         type=float,
@@ -27,10 +32,11 @@ def render_options(parser, *, text=False):
     parser.add_argument(
         "--matte",
         choices=["auto", "keep"],
-        help="Blend a flat backdrop into the terminal",
+        help="Blend a flat backdrop into the terminal (image/card)",
     )
     parser.add_argument(
-        "--title", help="Optional card title (up to 40 printable ASCII characters)"
+        "--title",
+        help="Optional card title (card layout; up to 40 printable ASCII characters)",
     )
     parser.add_argument("--color", choices=COLORS, default="auto")
     parser.add_argument(
@@ -43,16 +49,21 @@ def render_options(parser, *, text=False):
     parser.add_argument(
         "--ramp",
         default="classic",
-        help="minimal, classic, dense, or custom printable ASCII",
+        help="Classic mode ramp: minimal, classic, dense, or custom printable ASCII",
     )
-    parser.add_argument("--invert", action="store_true")
+    parser.add_argument(
+        "--invert", action="store_true", help="Invert brightness mapping (classic mode)"
+    )
     parser.add_argument(
         "--source-color",
         action="store_true",
-        help="Color classic glyphs using source RGB",
+        help="Color classic glyphs using source RGB (classic mode)",
     )
     parser.add_argument(
-        "--dither", choices=["none", "ordered", "floyd-steinberg"], default="none"
+        "--dither",
+        choices=["none", "ordered", "floyd-steinberg"],
+        default="none",
+        help="Classic mode dithering",
     )
     if not text:
         parser.add_argument("--crop", type=int, nargs=4, metavar=("X", "Y", "W", "H"))
@@ -79,7 +90,7 @@ def text_options(parser):
 
 def output_options(parser):
     parser.add_argument(
-        "-o", "--output", type=Path, help="Export as .txt, .ansi, .html, or .png"
+        "-o", "--output", type=Path, help="Export as .txt, .ansi, .html, .png, or .svg"
     )
     parser.add_argument(
         "--force", action="store_true", help="Replace an existing export"
@@ -104,6 +115,55 @@ def parser():
         output_options(sub)
         if name == "logo":
             sub.set_defaults(quality="high")
+    sub = commands.add_parser(
+        "batch", help="Convert multiple images or directories into one output folder"
+    )
+    sub.add_argument(
+        "inputs",
+        type=Path,
+        nargs="+",
+        help="One or more image files or directories",
+    )
+    sub.add_argument(
+        "--output-dir",
+        type=Path,
+        required=True,
+        help="Destination directory for exported files",
+    )
+    sub.add_argument(
+        "--format",
+        "-f",
+        choices=["txt", "ansi", "html", "png", "svg"],
+        required=True,
+        help="Output format for all converted files",
+    )
+    sub.add_argument(
+        "--recursive",
+        "-r",
+        action="store_true",
+        help="Recurse into subdirectories (symlinks to directories are not followed)",
+    )
+    sub.add_argument(
+        "--jobs",
+        "-j",
+        type=int,
+        default=1,
+        help="Worker threads (1 to 16; default: 1)",
+    )
+    sub.add_argument(
+        "--force", action="store_true", help="Replace existing destination files"
+    )
+    sub.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Validate and print planned outputs without writing files",
+    )
+    sub.add_argument(
+        "--fail-fast",
+        action="store_true",
+        help="Stop starting new conversions after the first error",
+    )
+    render_options(sub)
     sub = commands.add_parser(
         "text", help="Render a FIGlet banner or shaped raster text"
     )
@@ -179,19 +239,32 @@ def image_for(args, bg, foreground=None):
     return image
 
 
-def drawing_for(args, bg, color, width, height, *, fallback=False, image=None):
+def resolve_quality(args):
+    quality = getattr(args, "quality", None)
+    if quality is not None:
+        return quality
+    if getattr(args, "logo", False) or getattr(args, "command", None) == "logo":
+        return "high"
+    return "balanced"
+
+
+def drawing_for(
+    args, bg, color, width, height, *, fallback=False, image=None, title=None
+):
     from .colors import background
-    from .geometry import dimensions
+    from .geometry import dimensions, validate_drawing, validate_grid
     from .presentation import HEADER_ROWS, PADDING, card
     from .render import classic, fidelity
     from .text import banner
 
+    req_width, req_height = width, height
     foreground = background(args.foreground) if args.foreground else None
     decorate = (
         args.layout == "card"
         and (width is None or width >= 15)
         and (height is None or height >= 5)
     )
+    title_text = title if title is not None else (args.title or "ASCXConv")
     if decorate:
         width = (width if width is not None else 64) - PADDING
         height = (height if height is not None else 21) - HEADER_ROWS
@@ -212,6 +285,10 @@ def drawing_for(args, bg, color, width, height, *, fallback=False, image=None):
         if image is None:
             image = image_for(args, bg, foreground)
         size = dimensions(image.size, width, height, args.cell_aspect)
+        if decorate:
+            final_cols = PADDING + max(size[0], min(len(title_text), width))
+            final_rows = size[1] + HEADER_ROWS
+            validate_grid(final_cols, final_rows)
         if args.mode == "classic" or fallback:
             drawing = classic.render(
                 image,
@@ -226,16 +303,23 @@ def drawing_for(args, bg, color, width, height, *, fallback=False, image=None):
             )
         else:
             drawing = fidelity.render(
-                image, size, bg, quality=args.quality, monochrome=color == "none"
+                image,
+                size,
+                bg,
+                quality=resolve_quality(args),
+                monochrome=color == "none",
             )
     if decorate:
-        return card(
+        result = card(
             drawing,
-            args.title or "ASCXConv",
+            title_text,
             bg=bg,
             color=color != "none" and not fallback,
             width=width,
         )
+        validate_drawing(result, max_width=req_width, max_height=req_height)
+        return result
+    validate_drawing(drawing, max_width=req_width, max_height=req_height)
     return drawing
 
 
@@ -257,8 +341,12 @@ def convert(args):
     if args.output:
         ext = args.output.suffix.lower()
         if ext not in FORMATS:
-            raise ValueError("Choose a .txt, .ansi, .html, or .png output file")
+            raise ValueError("Choose a .txt, .ansi, .html, .png, or .svg output file")
         check_output_path(args)
+        if not args.force and args.output.exists():
+            raise FileExistsError(
+                f"Output file already exists: {args.output} (use --force to replace)"
+            )
         color = args.color
         if ext == ".txt":
             color = "none"
@@ -351,6 +439,10 @@ def main(argv=None):
     try:
         if args.command in ("convert", "logo", "text"):
             convert(args)
+        elif args.command == "batch":
+            from .batch import run_batch
+
+            return run_batch(args)
         elif args.command == "show":
             show(args)
         elif args.command == "doctor":
