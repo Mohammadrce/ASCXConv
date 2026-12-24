@@ -187,10 +187,21 @@ def update_profile(change, apply, *, report=True):
             raise ValueError("The shell profile changed after planning; retry")
         backup = None
         if change.existed:
-            backup = change.path.with_name(
-                f"{change.path.name}.ascxconv-{time.time_ns()}.bak"
-            )
-            atomic_write(backup, change.original, overwrite=False, mode=0o600)
+            stamp = time.time_ns()
+            for suffix in range(100):
+                tag = f"{stamp}" if suffix == 0 else f"{stamp}-{suffix}"
+                candidate = change.path.with_name(
+                    f"{change.path.name}.ascxconv-{tag}.bak"
+                )
+                try:
+                    atomic_write(
+                        candidate, change.original, overwrite=False, mode=0o600
+                    )
+                    backup = candidate
+                    break
+                except FileExistsError:
+                    if suffix == 99:
+                        raise
         atomic_write(
             change.path,
             change.updated,

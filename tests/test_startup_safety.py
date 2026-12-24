@@ -753,3 +753,14 @@ def test_atomic_write_no_overwrite_refuses_existing(tmp_path):
     with pytest.raises(FileExistsError):
         atomic_write(path, b"clobber", overwrite=False)
     assert path.read_bytes() == b"keep-me"
+
+
+def test_profile_backup_avoids_same_timestamp_collision(tmp_path, monkeypatch):
+    monkeypatch.setattr(manager.time, "time_ns", lambda: 123456789)
+    path = tmp_path / "profile"
+    path.write_bytes(b"export A=1\n")
+    first = update_profile(profile_change(path, "# hook"), True, report=False)
+    second = update_profile(profile_change(path, None), True, report=False)
+    assert first is not None and second is not None and first != second
+    assert first.is_file() and second.is_file()
+    assert path.read_bytes() == b"export A=1\n"
