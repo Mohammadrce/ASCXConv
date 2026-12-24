@@ -23,7 +23,7 @@ python benchmarks/measure.py --suite full --repeats 7 --cold
 
 1. شمارهٔ نسخه رو توی `pyproject.toml` و `src/ascxconv/__init__.py` یکی کن.
 2. تست‌ها، lint و چک بسته‌بندی رو اجرا کن (`python -m pip install -e ".[release,bundle]"`، `python -m build` و `python -m twine check --strict dist/*.whl dist/*.tar.gz`).
-3. تگ نسخه (مثلاً `git tag v0.1.1 && git push origin v0.1.1`) رو پوش کن تا GitHub Actions بعد از پاس‌شدن تست‌های ویندوز، لینوکس و مک، فایل‌های اجرایی هر سه سیستم‌عامل، بسته‌های پایتون و `SHA256SUMS` رو به‌صورت خودکار بسازه و روی GitHub Release منتشر کنه.
+3. تگ نسخه (مثلاً `git tag v0.1.1 && git push origin v0.1.1`) رو پوش کن تا GitHub Actions بعد از پاس‌شدن تست‌های ویندوز و لینوکس، فایل‌های اجرایی، بسته‌های پایتون و `SHA256SUMS` رو به‌صورت خودکار بسازه و روی GitHub Release منتشر کنه.
 
 `console.exe` از `src/ascxconv/startup/console.cs` ساخته می‌شه. بعد از تغییر کدش، روی ویندوز `scripts/build-viewer.ps1` رو از PowerShell اجرا کن.
 

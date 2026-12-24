@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: [windows-latest, ubuntu-latest]
         python: ['3.11', '3.12', '3.13', '3.14']
     runs-on: ${{ matrix.os }}
     steps:
@@ -58,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-22.04, macos-latest]
+        os: [windows-latest, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -115,8 +115,7 @@ jobs:
           sdist=$(find release-artifacts/python-distributions -type f -name "ascxconv-${VERSION}.tar.gz" | head -n 1)
           win_exe=$(find release-artifacts/ascx-windows-latest-* -type f -name "ascx.exe" | head -n 1)
           linux_bin=$(find release-artifacts/ascx-ubuntu-22.04-* -type f -name "ascx" | head -n 1)
-          mac_bin=$(find release-artifacts/ascx-macos-latest-* -type f -name "ascx" | head -n 1)
-          for artifact in "$whl" "$sdist" "$win_exe" "$linux_bin" "$mac_bin"; do
+          for artifact in "$whl" "$sdist" "$win_exe" "$linux_bin"; do
             if [ -z "$artifact" ] || [ ! -f "$artifact" ]; then
               echo "Missing expected release artifact" >&2
               find release-artifacts -maxdepth 4 -ls >&2
@@ -127,8 +126,7 @@ jobs:
           cp "$sdist" release/
           cp "$win_exe" "release/ascx-${VERSION}-windows-x64.exe"
           cp "$linux_bin" "release/ascx-${VERSION}-linux-x64"
-          cp "$mac_bin" "release/ascx-${VERSION}-macos-arm64"
-          chmod +x "release/ascx-${VERSION}-linux-x64" "release/ascx-${VERSION}-macos-arm64"
+          chmod +x "release/ascx-${VERSION}-linux-x64"
           (cd release && sha256sum ascx-* ascxconv-* > SHA256SUMS)
           cat release/SHA256SUMS
       - name: Publish GitHub Release
@@ -153,11 +151,10 @@ jobs:
 
           - ویندوز ۶۴ بیتی: \`ascx-${VERSION}-windows-x64.exe\`
           - لینوکس ۶۴ بیتی، ساخته‌شده روی Ubuntu 22.04: \`ascx-${VERSION}-linux-x64\`
-          - macOS برای Apple Silicon: \`ascx-${VERSION}-macos-arm64\`
 
           ### بسته‌های پایتون
 
-          برای Python 3.11 یا جدیدتر، فایل wheel یا سورس را بگیر. نصب wheel:
+          برای Python 3.11 یا جدیدتر (ویندوز، لینوکس و macOS)، فایل wheel یا سورس را بگیر. نصب wheel:
 
           \`\`\`sh
           python -m pip install ascxconv-${VERSION}-py3-none-any.whl
@@ -165,11 +162,12 @@ jobs:
 
           \`SHA256SUMS\` هش فایل‌های این انتشار را دارد. باینری‌ها و بسته‌ها در CI ساخته و بررسی شده‌اند.
           EOF
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" release/* --clobber
-            gh release edit "$TAG" --title "ASCXConv ${VERSION}" --notes-file release-notes.md
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" release/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "ASCXConv ${VERSION}" --notes-file release-notes.md
           else
             gh release create "$TAG" release/* \
+              --repo "$GITHUB_REPOSITORY" \
               --title "ASCXConv ${VERSION}" \
               --notes-file release-notes.md \
               --verify-tag
