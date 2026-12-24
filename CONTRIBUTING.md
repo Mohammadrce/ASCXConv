@@ -22,9 +22,8 @@ python benchmarks/measure.py --suite full --repeats 7 --cold
 ## ساخت نسخهٔ انتشار
 
 1. شمارهٔ نسخه رو توی `pyproject.toml` و `src/ascxconv/__init__.py` یکی کن.
-2. توی یه checkout تمیز، `python -m pip install -e ".[release,bundle]"`، `python -m build` و `python -m twine check --strict dist/*.whl dist/*.tar.gz` رو اجرا کن.
-3. فایل اجرایی هر سیستم‌عامل رو روی runner همون سیستم بساز. خروجی و چک‌سام‌ها توی GitHub Actions قابل دانلودن.
-4. قبل از گذاشتن فایل‌ها روی GitHub Release، نصب wheel و اجرای هر فایل اجرایی رو چک کن.
+2. تست‌ها، lint و چک بسته‌بندی رو اجرا کن (`python -m pip install -e ".[release,bundle]"`، `python -m build` و `python -m twine check --strict dist/*.whl dist/*.tar.gz`).
+3. تگ نسخه (مثلاً `git tag v0.1.1 && git push origin v0.1.1`) رو پوش کن تا GitHub Actions بعد از پاس‌شدن تست‌های ویندوز، لینوکس و مک، فایل‌های اجرایی هر سه سیستم‌عامل، بسته‌های پایتون و `SHA256SUMS` رو به‌صورت خودکار بسازه و روی GitHub Release منتشر کنه.
 
 `console.exe` از `src/ascxconv/startup/console.cs` ساخته می‌شه. بعد از تغییر کدش، روی ویندوز `scripts/build-viewer.ps1` رو از PowerShell اجرا کن.
 

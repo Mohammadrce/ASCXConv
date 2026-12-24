@@ -43,6 +43,8 @@ jobs:
       - run: python -m pip install --force-reinstall --no-deps dist/*.whl
       - run: ascx --version
       - run: ascx convert examples/fire.png --width 64 -o wheel-smoke.png
+      - run: ascx convert examples/fire.png --width 64 -o wheel-smoke.svg
+      - run: ascx batch examples/fire.png --output-dir wheel-batch --format svg --width 32
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: python-distributions
@@ -72,6 +74,8 @@ jobs:
       - run: ./dist/ascx${{ runner.os == 'Windows' && '.exe' || '' }} --version
       - run: ./dist/ascx${{ runner.os == 'Windows' && '.exe' || '' }} text ASCX --font slant
       - run: ./dist/ascx${{ runner.os == 'Windows' && '.exe' || '' }} convert examples/fire.png --width 64 -o smoke.png
+      - run: ./dist/ascx${{ runner.os == 'Windows' && '.exe' || '' }} convert examples/fire.png --width 64 -o smoke.svg
+      - run: ./dist/ascx${{ runner.os == 'Windows' && '.exe' || '' }} batch examples/fire.png --output-dir smoke-batch --format svg --width 32
       - run: python -c "from hashlib import sha256; from pathlib import Path; output = Path('dist'); (output / 'SHA256SUMS').write_text(''.join(f'{sha256(p.read_bytes()).hexdigest()}  {p.name}\n' for p in sorted(output.glob('ascx*'))), encoding='ascii')"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -80,3 +84,93 @@ jobs:
             dist/ascx*
             dist/SHA256SUMS
           if-no-files-found: error
+
+  release:
+    needs: [test, package, bundle]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: release-artifacts
+      - name: Prepare release assets
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          PKG_VERSION=$(python3 -c "import tomllib, pathlib; print(tomllib.loads(pathlib.Path('pyproject.toml').read_text(encoding='utf-8'))['project']['version'])")
+          INIT_VERSION=$(python3 -c "import re, pathlib; m = re.search(r'__version__\s*=\s*\"([^\"]+)\"', pathlib.Path('src/ascxconv/__init__.py').read_text(encoding='utf-8')); print(m.group(1) if m else '')")
+          if [ "$VERSION" != "$PKG_VERSION" ] || [ "$VERSION" != "$INIT_VERSION" ]; then
+            echo "Tag $TAG does not match pyproject.toml ($PKG_VERSION) or __init__.py ($INIT_VERSION)" >&2
+            exit 1
+          fi
+          mkdir -p release
+          whl=$(find release-artifacts/python-distributions -type f -name "ascxconv-${VERSION}-*.whl" | head -n 1)
+          sdist=$(find release-artifacts/python-distributions -type f -name "ascxconv-${VERSION}.tar.gz" | head -n 1)
+          win_exe=$(find release-artifacts/ascx-windows-latest-* -type f -name "ascx.exe" | head -n 1)
+          linux_bin=$(find release-artifacts/ascx-ubuntu-22.04-* -type f -name "ascx" | head -n 1)
+          mac_bin=$(find release-artifacts/ascx-macos-latest-* -type f -name "ascx" | head -n 1)
+          for artifact in "$whl" "$sdist" "$win_exe" "$linux_bin" "$mac_bin"; do
+            if [ -z "$artifact" ] || [ ! -f "$artifact" ]; then
+              echo "Missing expected release artifact" >&2
+              find release-artifacts -maxdepth 4 -ls >&2
+              exit 1
+            fi
+          done
+          cp "$whl" release/
+          cp "$sdist" release/
+          cp "$win_exe" "release/ascx-${VERSION}-windows-x64.exe"
+          cp "$linux_bin" "release/ascx-${VERSION}-linux-x64"
+          cp "$mac_bin" "release/ascx-${VERSION}-macos-arm64"
+          chmod +x "release/ascx-${VERSION}-linux-x64" "release/ascx-${VERSION}-macos-arm64"
+          (cd release && sha256sum ascx-* ascxconv-* > SHA256SUMS)
+          cat release/SHA256SUMS
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          cat <<EOF > release-notes.md
+          نسخهٔ ${VERSION}
+
+          ### تغییرات اصلی
+
+          - بازگشت تراکنشی و ایمن‌تر برای نصب/حذف startup همراه با قفل مشترک پروفایل‌ها و حفظ ویرایش‌های بیرونی
+          - اعتبارسنجی کش startup پیش از نمایش در ویندوز (console.exe)، PowerShell و پوسته‌های POSIX (bash، zsh، fish)
+          - بهینه‌سازی سرعت رندر Fidelity High و کاهش مصرف حافظه با حفظ دقت، و رندر سریع‌تر PNG با رفع بریدگی کاراکترها
+          - خروجی HTML فشرده‌تر، افزودن خروجی برداری مستقل SVG (.svg) و دستور تبدیل دسته‌ای ascx batch
+          - یکسان‌سازی کیفیت پیش‌فرض logo، کنترل سقف ۱۰۰ هزار سلول با قاب کارت و کنتراست پس‌زمینه‌های سفارشی
+
+          ### فایل‌های اجرایی
+
+          - ویندوز ۶۴ بیتی: \`ascx-${VERSION}-windows-x64.exe\`
+          - لینوکس ۶۴ بیتی، ساخته‌شده روی Ubuntu 22.04: \`ascx-${VERSION}-linux-x64\`
+          - macOS برای Apple Silicon: \`ascx-${VERSION}-macos-arm64\`
+
+          ### بسته‌های پایتون
+
+          برای Python 3.11 یا جدیدتر، فایل wheel یا سورس را بگیر. نصب wheel:
+
+          \`\`\`sh
+          python -m pip install ascxconv-${VERSION}-py3-none-any.whl
+          \`\`\`
+
+          \`SHA256SUMS\` هش فایل‌های این انتشار را دارد. باینری‌ها و بسته‌ها در CI ساخته و بررسی شده‌اند.
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release/* --clobber
+            gh release edit "$TAG" --title "ASCXConv ${VERSION}" --notes-file release-notes.md
+          else
+            gh release create "$TAG" release/* \
+              --title "ASCXConv ${VERSION}" \
+              --notes-file release-notes.md \
+              --verify-tag
+          fi
